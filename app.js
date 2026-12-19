@@ -7,7 +7,7 @@ const SECOES=[
   {id:'concursos',nome:'Concursos',sub:'Concursos de interesse',ic:'M8 4h8v3H8zM6 5H5v16h14V5h-1M9 12h6M9 16h6'},
   {id:'ia',nome:'IA',futuro:true,ic:''} // espaço reservado: não aparece nem é construído
 ];
-const estado={ordem:[],secao:null,habito:null,idioma:'Inglês',ano:new Date().getFullYear()};
+const estado={editCurso:null,ordem:[],secao:null,habito:null,idioma:'Inglês',ano:new Date().getFullYear()};
 const $=s=>document.querySelector(s);
 const main=$('#main'),nav=$('#nav');
 const el=(t,a={},...k)=>{
@@ -74,6 +74,8 @@ async function render(){
   const s=SECOES.find(x=>x.id===estado.secao);
   if(s.id==='disciplina')return viewDisciplina();
   if(s.id==='vocabulario')return viewVocabulario();
+  const v={compras:viewCompras,empregos:viewEmpregos,cursos:viewCursos,concursos:viewConcursos}[s.id];
+  if(v)return v();
   titulo(s.nome,'Esta seção entra nas próximas versões.');
 }
 
@@ -180,6 +182,112 @@ async function viewVocabulario(){
     if(aberta)corpo.append(el('div',{class:'mini trad'},p.traducao||'(sem tradução)',' ',
       el('button',{class:'link-pq',onclick:async()=>{if(confirm(`Excluir "${p.palavra}"?`)){await Store.remove('palavras',p.id);render()}}},'Excluir')));
     ul.append(el('div',{class:'cartao item-lista'},caixa,corpo));
+  });
+  main.append(ul);
+}
+
+/* ---------- helpers das listas ---------- */
+const dataBR=s=>s?s.split('-').reverse().join('/'):'';
+const vazio=t=>el('p',{class:'mini'},t);
+function formAdd(campos,rotulo,salvar){
+  const ins=campos.map(c=>el('input',{placeholder:c.ph,type:c.type||'text',value:c.val,maxlength:200,'aria-label':c.ph}));
+  const go=async()=>{if(!ins[0].value.trim())return;await salvar(ins.map(i=>i.value.trim()));render()};
+  ins.forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter')go()}));
+  main.append(el('div',{class:'linha-form'},...ins,el('button',{class:'btn primario',onclick:go},rotulo)));
+}
+function lixeira(msg,col,id){
+  const b=el('button',{class:'lixeira','aria-label':'Excluir',title:'Excluir',onclick:async()=>{
+    if(confirm(msg)){await Store.remove(col,id);render()}}});
+  b.append(icone('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'));return b;
+}
+const caixaQ=(on,rotulo,alterna)=>el('button',{class:'caixa'+(on?' on':''),role:'checkbox','aria-checked':String(on),'aria-label':rotulo,onclick:alterna},on?'✓':'');
+
+/* ---------- Compras ---------- */
+async function viewCompras(){
+  titulo('Compras','O que preciso comprar');
+  formAdd([{ph:'O que comprar'},{ph:'Link (opcional)'}],'Adicionar',v=>Store.put('compras',{texto:v[0],link:v[1],comprado:false}));
+  const itens=(await Store.list('compras')).slice().sort((a,b)=>a.comprado-b.comprado);
+  if(!itens.length)main.append(vazio('Nada na lista. Anote o primeiro item acima.'));
+  const ul=el('div',{class:'lista'});
+  itens.forEach(c=>{
+    const corpo=el('div',{class:'cresce'},el('span',{class:'palavra'+(c.comprado?' feita':'')},c.texto));
+    if(c.link)corpo.append(el('div',{},el('a',{class:'mini',href:/^https?:\/\//i.test(c.link)?c.link:'https://'+c.link,target:'_blank',rel:'noopener noreferrer'},'Abrir link')));
+    ul.append(el('div',{class:'cartao item-lista'},
+      caixaQ(c.comprado,'Comprado: '+c.texto,async()=>{c.comprado=!c.comprado;await Store.put('compras',c);render()}),
+      corpo,lixeira(`Excluir "${c.texto}"?`,'compras',c.id)));
+  });
+  main.append(ul);
+}
+
+/* ---------- Empregos ---------- */
+async function viewEmpregos(){
+  titulo('Empregos','Candidaturas enviadas');
+  formAdd([{ph:'Nome da vaga'},{ph:'Data da candidatura',type:'date',val:hoje()}],'Adicionar',v=>Store.put('empregos',{vaga:v[0],data:v[1]||hoje()}));
+  const itens=(await Store.list('empregos')).slice().sort((a,b)=>b.data.localeCompare(a.data));
+  if(!itens.length)main.append(vazio('Nenhuma candidatura registrada ainda.'));
+  const ul=el('div',{class:'lista'});
+  itens.forEach(j=>ul.append(el('div',{class:'cartao item-lista'},
+    el('div',{class:'cresce'},el('div',{},j.vaga),el('div',{class:'mini'},'Candidatura em '+dataBR(j.data))),
+    lixeira(`Excluir a vaga "${j.vaga}"?`,'empregos',j.id))));
+  main.append(ul);
+}
+
+/* ---------- Cursos ---------- */
+function formCurso(c){
+  const novo=!c.id,campo=(ph,k,t='text')=>el('input',{placeholder:ph,type:t,value:c[k]||'',maxlength:120,'aria-label':ph});
+  const nome=campo('Nome do curso','nome'),lugar=campo('Onde é feito','lugar'),cat=campo('Categoria','categoria');
+  const desc=el('textarea',{placeholder:'Breve descrição do que aprendi',rows:3,'aria-label':'Descrição'},c.descricao||'');
+  const prog=campo('Progresso (%)','progresso','number');prog.min=0;prog.max=100;
+  const fim=campo('Data de conclusão (opcional)','conclusao','date');
+  return el('div',{class:'cartao campos'},nome,lugar,cat,desc,
+    el('label',{class:'mini'},'Progresso (%)',prog),el('label',{class:'mini'},'Data de conclusão (opcional)',fim),
+    el('div',{class:'acoes'},
+      el('button',{class:'btn primario',onclick:async()=>{
+        if(!nome.value.trim())return;
+        await Store.put('cursos',{...c,nome:nome.value.trim(),lugar:lugar.value.trim(),categoria:cat.value.trim(),
+          descricao:desc.value.trim(),progresso:Math.min(100,Math.max(0,Number(prog.value)||0)),conclusao:fim.value});
+        estado.editCurso=null;render()}},novo?'Adicionar curso':'Salvar'),
+      el('button',{class:'btn',onclick:()=>{estado.editCurso=null;render()}},'Cancelar')));
+}
+async function viewCursos(){
+  titulo('Cursos','O que estudei');
+  if(estado.editCurso==='novo')main.append(formCurso({}));
+  else main.append(el('div',{class:'acoes'},el('button',{class:'btn primario',onclick:()=>{estado.editCurso='novo';render()}},'Novo curso')));
+  const itens=await Store.list('cursos');
+  if(!itens.length&&estado.editCurso!=='novo')main.append(vazio('Nenhum curso registrado ainda.'));
+  const ul=el('div',{class:'lista'});
+  itens.forEach(c=>{
+    if(estado.editCurso===c.id)return ul.append(formCurso(c));
+    const ok=c.progresso>=100||!!c.conclusao;
+    const sub=[c.lugar,c.categoria].filter(Boolean).join(', ');
+    const range=el('input',{type:'range',min:0,max:100,value:c.progresso||0,'aria-label':'Progresso de '+c.nome,
+      onchange:async e=>{c.progresso=Number(e.target.value);await Store.put('cursos',c);render()}});
+    const corpo=el('div',{class:'cresce'},
+      el('div',{},c.nome,ok?el('span',{class:'tag'},'Concluído'):null),
+      sub?el('div',{class:'mini'},sub):null,
+      c.descricao?el('div',{class:'trad'},c.descricao):null,
+      el('div',{class:'barra'},el('div',{style:`width:${ok?100:c.progresso||0}%`})),
+      el('div',{class:'linha-prog'},range,el('span',{class:'mini'},(ok&&c.progresso<100?100:c.progresso||0)+'%'+(c.conclusao?', concluído em '+dataBR(c.conclusao):''))));
+    const ed=el('button',{class:'link-pq','aria-label':'Editar '+c.nome,onclick:()=>{estado.editCurso=c.id;render()}},'Editar');
+    ul.append(el('div',{class:'cartao item-lista'},corpo,ed,lixeira(`Excluir o curso "${c.nome}"?`,'cursos',c.id)));
+  });
+  main.append(ul);
+}
+
+/* ---------- Concursos ---------- */
+async function viewConcursos(){
+  titulo('Concursos','Concursos de interesse');
+  formAdd([{ph:'Nome do concurso'}],'Adicionar',v=>Store.put('concursos',{nome:v[0],observacao:''}));
+  const itens=await Store.list('concursos');
+  if(!itens.length)main.append(vazio('Nenhum concurso na lista ainda.'));
+  const ul=el('div',{class:'lista'});
+  itens.forEach(c=>{
+    const aberto=abertas.has(c.id);
+    const corpo=el('div',{class:'cresce'},el('button',{class:'palavra','aria-expanded':String(aberto),
+      onclick:()=>{aberto?abertas.delete(c.id):abertas.add(c.id);render()}},c.nome));
+    if(aberto)corpo.append(el('textarea',{class:'obs',rows:4,placeholder:'Observações',value:null,'aria-label':'Observações de '+c.nome,
+      onchange:async e=>{c.observacao=e.target.value;await Store.put('concursos',c)}},c.observacao||''));
+    ul.append(el('div',{class:'cartao item-lista'},corpo,lixeira(`Excluir "${c.nome}"?`,'concursos',c.id)));
   });
   main.append(ul);
 }
