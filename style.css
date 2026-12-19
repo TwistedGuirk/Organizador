@@ -71,3 +71,16 @@ input{background:var(--bg);border:1px solid var(--borda);border-radius:8px;color
   #overlay.aberta{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:25}
 }
 @media (prefers-reduced-motion:reduce){#sidebar{transition:none}}
+
+/* Vocabulário (e depois Compras): caixa quadrada, titulo-dropdown */
+.titulo-sel{font:inherit;font-size:30px;font-weight:600;letter-spacing:-.01em;color:var(--texto);background:none;border:0;padding:0 4px 0 0;margin-left:-2px;cursor:pointer}
+.titulo-sel option{font-size:15px;background:var(--cartao)}
+.resumo.sem-borda{border-top:0;margin:0 0 20px;padding-top:0}
+.item-lista{display:flex;align-items:flex-start;gap:12px;padding:10px 14px}
+.caixa{flex:none;width:20px;height:20px;margin-top:1px;border:1.5px solid var(--apagado);border-radius:3px;background:none;padding:0;line-height:1;font-size:14px;color:var(--sobre-destaque)}
+.caixa.on{background:var(--destaque);border-color:var(--destaque)}
+.palavra{background:none;border:0;padding:0;text-align:left;font-size:16px}
+.palavra.feita{text-decoration:line-through;text-decoration-thickness:1px;color:var(--apagado)}
+.trad{margin-top:4px;font-size:13px;color:var(--suave)}
+.link-pq{background:none;border:0;color:var(--apagado);font-size:12px;text-decoration:underline;margin-left:8px;padding:0}
+@media (max-width:800px){.linha-form{flex-wrap:wrap}.linha-form input{flex:1 1 100%}}

@@ -7,7 +7,7 @@ const SECOES=[
   {id:'concursos',nome:'Concursos',sub:'Concursos de interesse',ic:'M8 4h8v3H8zM6 5H5v16h14V5h-1M9 12h6M9 16h6'},
   {id:'ia',nome:'IA',futuro:true,ic:''} // espaço reservado: não aparece nem é construído
 ];
-const estado={ordem:[],secao:null,habito:null,ano:new Date().getFullYear()};
+const estado={ordem:[],secao:null,habito:null,idioma:'Inglês',ano:new Date().getFullYear()};
 const $=s=>document.querySelector(s);
 const main=$('#main'),nav=$('#nav');
 const el=(t,a={},...k)=>{
@@ -73,6 +73,7 @@ async function render(){
   main.replaceChildren();
   const s=SECOES.find(x=>x.id===estado.secao);
   if(s.id==='disciplina')return viewDisciplina();
+  if(s.id==='vocabulario')return viewVocabulario();
   titulo(s.nome,'Esta seção entra nas próximas versões.');
 }
 
@@ -145,6 +146,44 @@ function detalhe(h){
     el('div',{class:'resumo'},stat(noAno,`dias feitos em ${estado.ano}`),stat(atual,'sequência atual'),stat(maior,'maior sequência'))));
 }
 
+
+/* ---------- Vocabulário ---------- */
+const abertas=new Set(); // palavras com a tradução visível
+async function viewVocabulario(){
+  const todas=await Store.list('palavras');
+  const lista=todas.filter(p=>p.idioma===estado.idioma);
+  const noAnki=lista.filter(p=>p.noAnki).length;
+  const sel=el('select',{class:'titulo-sel','aria-label':'Idioma do vocabulário',onchange:e=>{
+    estado.idioma=e.target.value;Store.setConfig({idioma:estado.idioma});render()}},
+    ...['Inglês','Português'].map(i=>el('option',{value:i,selected:i===estado.idioma?'':false},i)));
+  main.append(el('h1',{},sel),el('p',{class:'sub'},'Palavras para o Anki'));
+  main.append(el('div',{class:'resumo sem-borda'},
+    el('div',{},el('b',{},String(noAnki)),el('span',{},'Já no Anki')),
+    el('div',{},el('b',{},String(lista.length-noAnki)),el('span',{},'Para colocar'))));
+  const pal=el('input',{placeholder:'Palavra',maxlength:80,'aria-label':'Palavra'});
+  const tra=el('input',{placeholder:'Tradução',maxlength:120,'aria-label':'Tradução'});
+  const add=async()=>{
+    const p=pal.value.trim();if(!p)return;
+    await Store.put('palavras',{palavra:p,traducao:tra.value.trim(),idioma:estado.idioma,noAnki:false});render();
+  };
+  [pal,tra].forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter')add()}));
+  main.append(el('div',{class:'linha-form'},pal,tra,el('button',{class:'btn primario',onclick:add},'Adicionar')));
+  if(!lista.length)main.append(el('p',{class:'mini'},'Nenhuma palavra em '+estado.idioma+' ainda.'));
+  const ul=el('div',{class:'lista'});
+  lista.forEach(p=>{
+    const aberta=abertas.has(p.id);
+    const caixa=el('button',{class:'caixa'+(p.noAnki?' on':''),role:'checkbox','aria-checked':String(p.noAnki),
+      'aria-label':'Já está no Anki: '+p.palavra,onclick:async()=>{p.noAnki=!p.noAnki;await Store.put('palavras',p);render()}},p.noAnki?'✓':'');
+    const texto=el('button',{class:'palavra'+(p.noAnki?' feita':''),'aria-expanded':String(aberta),
+      onclick:()=>{aberta?abertas.delete(p.id):abertas.add(p.id);render()}},p.palavra);
+    const corpo=el('div',{},texto);
+    if(aberta)corpo.append(el('div',{class:'mini trad'},p.traducao||'(sem tradução)',' ',
+      el('button',{class:'link-pq',onclick:async()=>{if(confirm(`Excluir "${p.palavra}"?`)){await Store.remove('palavras',p.id);render()}}},'Excluir')));
+    ul.append(el('div',{class:'cartao item-lista'},caixa,corpo));
+  });
+  main.append(ul);
+}
+
 /* ---------- backup ---------- */
 function mostrarUltimo(cfg){
   $('#ultimo').textContent=cfg.ultimoBackup?'Último backup: '+new Date(cfg.ultimoBackup).toLocaleDateString('pt-BR'):'Nenhum backup feito ainda';
@@ -171,7 +210,7 @@ $('#file').onchange=async e=>{
 async function iniciar(){
   const cfg=await Store.getConfig(),ids=SECOES.filter(s=>!s.futuro).map(s=>s.id),salva=cfg.ordem||[];
   estado.ordem=[...salva.filter(i=>ids.includes(i)),...ids.filter(i=>!salva.includes(i))];
-  estado.secao=estado.ordem[0];
+  estado.secao=estado.ordem[0];estado.idioma=cfg.idioma||'Inglês';
   mostrarUltimo(cfg);render();
 }
 iniciar();
