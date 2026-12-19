@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Organizador</title>
+<meta name="theme-color" content="#202023">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<button id="menuBtn" class="menu-btn" aria-label="Abrir menu">☰</button>
+<div id="overlay"></div>
+<aside id="sidebar">
+  <div class="brand">Organizador</div>
+  <nav id="nav" aria-label="Seções"></nav>
+  <div class="rodape">
+    <button id="exp" class="btn ghost">Exportar backup</button>
+    <button id="imp" class="btn ghost">Importar backup</button>
+    <input type="file" id="file" accept="application/json" hidden>
+    <div id="ultimo" class="mini"></div>
+  </div>
+</aside>
+<main id="main"></main>
+<script src="storage.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
