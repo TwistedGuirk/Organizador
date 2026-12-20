@@ -101,3 +101,11 @@ textarea{background:var(--bg);border:1px solid var(--borda);border-radius:8px;co
 .linha-prog input{flex:1;accent-color:var(--destaque)}
 .tag{margin-left:8px;font-size:11px;color:var(--suave);border:1px solid var(--borda);border-radius:99px;padding:1px 8px}
 .obs{margin-top:8px}
+
+/* Reordenar itens (arrastar) */
+.ordenavel{cursor:grab}
+.ordenavel.arrastando{opacity:.4}
+.ordenavel.alvo{box-shadow:0 0 0 1px var(--destaque)}
+.ordenavel .palavra,.ordenavel .habito,.ordenavel .link-pq{user-select:none}
+.linha-hab{display:flex;align-items:center;gap:4px;border-radius:var(--raio)}
+.linha-hab .habito{flex:1;min-width:0}

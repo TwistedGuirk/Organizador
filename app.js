@@ -66,6 +66,39 @@ const fecharMenu=()=>{$('#sidebar').classList.remove('aberta');$('#overlay').cla
 $('#menuBtn').onclick=()=>{$('#sidebar').classList.add('aberta');$('#overlay').classList.add('aberta')};
 $('#overlay').onclick=fecharMenu;
 
+/* ---------- reordenar itens das listas (arrastar no PC, setas no celular) ---------- */
+// Cada item ganha o campo "ordem" (0,1,2...) quando você o move. Itens novos, sem "ordem", vão para o fim.
+const ordenar=(itens,padrao)=>itens.slice().sort((a,b)=>{
+  const x=a.ordem,y=b.ordem;
+  if(x!=null&&y!=null)return x-y;
+  if(x!=null)return -1;
+  if(y!=null)return 1;
+  return padrao?padrao(a,b):0;
+});
+async function moverItem(itens,col,de,para){
+  if(para<0||para>=itens.length||de===para)return;
+  const [x]=itens.splice(de,1);itens.splice(para,0,x);
+  for(let k=0;k<itens.length;k++)if(itens[k].ordem!==k){itens[k].ordem=k;await Store.put(col,itens[k])}
+  render();
+}
+// "ul" tem um cartão por item, na mesma ordem de "itens"
+function ordenavel(ul,itens,col){
+  let de=null;
+  [...ul.children].forEach((card,i)=>{
+    if(!itens[i]||card.classList.contains('campos'))return;
+    card.draggable=true;card.classList.add('ordenavel');
+    card.addEventListener('mousedown',e=>{card.draggable=!e.target.closest('textarea,input')}); // deixa selecionar texto nos campos
+    card.addEventListener('dragstart',e=>{de=i;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','');card.classList.add('arrastando')});
+    card.addEventListener('dragend',()=>{de=null;card.classList.remove('arrastando')});
+    card.addEventListener('dragover',e=>{if(de===null)return;e.preventDefault();card.classList.add('alvo')});
+    card.addEventListener('dragleave',()=>card.classList.remove('alvo'));
+    card.addEventListener('drop',e=>{e.preventDefault();card.classList.remove('alvo');if(de!==null)moverItem(itens,col,de,i)});
+    card.append(el('span',{class:'setas'},
+      el('button',{'aria-label':'Subir',onclick:()=>moverItem(itens,col,i,i-1)},'▲'),
+      el('button',{'aria-label':'Descer',onclick:()=>moverItem(itens,col,i,i+1)},'▼')));
+  });
+}
+
 /* ---------- telas ---------- */
 const titulo=(t,s)=>main.append(el('h1',{},t),el('p',{class:'sub'},s));
 async function render(){
@@ -86,6 +119,7 @@ async function viewDisciplina(){
   detalhe(h);
 }
 function listaHabitos(hs){
+  hs=ordenar(hs);
   titulo('Disciplina','Escolha um hábito para ver o seu ano.');
   const inp=el('input',{placeholder:'Novo hábito, ex.: escrita matinal',maxlength:60,'aria-label':'Nome do novo hábito'});
   const add=async()=>{
@@ -99,10 +133,11 @@ function listaHabitos(hs){
   const ano=new Date().getFullYear(),lista=el('div',{class:'lista'});
   hs.forEach(h=>{
     const f=h.datas.filter(d=>d.startsWith(ano+'-')).length;
-    lista.append(el('button',{class:'cartao habito',onclick:()=>{estado.habito=h.id;estado.ano=ano;render()}},
+    lista.append(el('div',{class:'linha-hab'},el('button',{class:'cartao habito',onclick:()=>{estado.habito=h.id;estado.ano=ano;render()}},
       el('span',{},h.nome),
-      el('span',{class:'mini'},`${f} dias em ${ano}, sequência de ${sequencias(h.datas).atual}`)));
+      el('span',{class:'mini'},`${f} dias em ${ano}, sequência de ${sequencias(h.datas).atual}`))));
   });
+  ordenavel(lista,hs,'habitos');
   main.append(lista);
 }
 async function alternar(h,s){
@@ -153,7 +188,7 @@ function detalhe(h){
 const abertas=new Set(); // palavras com a tradução visível
 async function viewVocabulario(){
   const todas=await Store.list('palavras');
-  const lista=todas.filter(p=>p.idioma===estado.idioma);
+  const lista=ordenar(todas.filter(p=>p.idioma===estado.idioma));
   const noAnki=lista.filter(p=>p.noAnki).length;
   const sel=el('select',{class:'titulo-sel','aria-label':'Idioma do vocabulário',onchange:e=>{
     estado.idioma=e.target.value;Store.setConfig({idioma:estado.idioma});render()}},
@@ -166,7 +201,7 @@ async function viewVocabulario(){
   const tra=el('input',{placeholder:'Tradução',maxlength:120,'aria-label':'Tradução'});
   const add=async()=>{
     const p=pal.value.trim();if(!p)return;
-    await Store.put('palavras',{palavra:p,traducao:tra.value.trim(),idioma:estado.idioma,noAnki:false});render();
+    await Store.put('palavras',{palavra:p,traducao:tra.value.trim(),idioma:estado.idioma,noAnki:false});await render();focarForm();
   };
   [pal,tra].forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter')add()}));
   main.append(el('div',{class:'linha-form'},pal,tra,el('button',{class:'btn primario',onclick:add},'Adicionar')));
@@ -183,15 +218,17 @@ async function viewVocabulario(){
       el('button',{class:'link-pq',onclick:async()=>{if(confirm(`Excluir "${p.palavra}"?`)){await Store.remove('palavras',p.id);render()}}},'Excluir')));
     ul.append(el('div',{class:'cartao item-lista'},caixa,corpo));
   });
+  ordenavel(ul,lista,'palavras');
   main.append(ul);
 }
 
 /* ---------- helpers das listas ---------- */
 const dataBR=s=>s?s.split('-').reverse().join('/'):'';
+const focarForm=()=>{const i=main.querySelector('.linha-form input');if(i)i.focus()}; // devolve o cursor ao 1º campo
 const vazio=t=>el('p',{class:'mini'},t);
 function formAdd(campos,rotulo,salvar){
   const ins=campos.map(c=>el('input',{placeholder:c.ph,type:c.type||'text',value:c.val,maxlength:200,'aria-label':c.ph}));
-  const go=async()=>{if(!ins[0].value.trim())return;await salvar(ins.map(i=>i.value.trim()));render()};
+  const go=async()=>{if(!ins[0].value.trim())return;await salvar(ins.map(i=>i.value.trim()));await render();focarForm()};
   ins.forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter')go()}));
   main.append(el('div',{class:'linha-form'},...ins,el('button',{class:'btn primario',onclick:go},rotulo)));
 }
@@ -206,7 +243,7 @@ const caixaQ=(on,rotulo,alterna)=>el('button',{class:'caixa'+(on?' on':''),role:
 async function viewCompras(){
   titulo('Compras','O que preciso comprar');
   formAdd([{ph:'O que comprar'},{ph:'Link (opcional)'}],'Adicionar',v=>Store.put('compras',{texto:v[0],link:v[1],comprado:false}));
-  const itens=(await Store.list('compras')).slice().sort((a,b)=>a.comprado-b.comprado);
+  const itens=ordenar(await Store.list('compras')).sort((a,b)=>a.comprado-b.comprado); // comprados descem
   if(!itens.length)main.append(vazio('Nada na lista. Anote o primeiro item acima.'));
   const ul=el('div',{class:'lista'});
   itens.forEach(c=>{
@@ -216,6 +253,7 @@ async function viewCompras(){
       caixaQ(c.comprado,'Comprado: '+c.texto,async()=>{c.comprado=!c.comprado;await Store.put('compras',c);render()}),
       corpo,lixeira(`Excluir "${c.texto}"?`,'compras',c.id)));
   });
+  ordenavel(ul,itens,'compras');
   main.append(ul);
 }
 
@@ -223,12 +261,13 @@ async function viewCompras(){
 async function viewEmpregos(){
   titulo('Empregos','Candidaturas enviadas');
   formAdd([{ph:'Nome da vaga'},{ph:'Data da candidatura',type:'date',val:hoje()}],'Adicionar',v=>Store.put('empregos',{vaga:v[0],data:v[1]||hoje()}));
-  const itens=(await Store.list('empregos')).slice().sort((a,b)=>b.data.localeCompare(a.data));
+  const itens=ordenar(await Store.list('empregos'),(a,b)=>b.data.localeCompare(a.data));
   if(!itens.length)main.append(vazio('Nenhuma candidatura registrada ainda.'));
   const ul=el('div',{class:'lista'});
   itens.forEach(j=>ul.append(el('div',{class:'cartao item-lista'},
     el('div',{class:'cresce'},el('div',{},j.vaga),el('div',{class:'mini'},'Candidatura em '+dataBR(j.data))),
     lixeira(`Excluir a vaga "${j.vaga}"?`,'empregos',j.id))));
+  ordenavel(ul,itens,'empregos');
   main.append(ul);
 }
 
@@ -253,24 +292,21 @@ async function viewCursos(){
   titulo('Cursos','O que estudei');
   if(estado.editCurso==='novo')main.append(formCurso({}));
   else main.append(el('div',{class:'acoes'},el('button',{class:'btn primario',onclick:()=>{estado.editCurso='novo';render()}},'Novo curso')));
-  const itens=await Store.list('cursos');
+  const itens=ordenar(await Store.list('cursos'));
   if(!itens.length&&estado.editCurso!=='novo')main.append(vazio('Nenhum curso registrado ainda.'));
   const ul=el('div',{class:'lista'});
   itens.forEach(c=>{
     if(estado.editCurso===c.id)return ul.append(formCurso(c));
     const ok=c.progresso>=100||!!c.conclusao;
     const sub=[c.lugar,c.categoria].filter(Boolean).join(', ');
-    const range=el('input',{type:'range',min:0,max:100,value:c.progresso||0,'aria-label':'Progresso de '+c.nome,
-      onchange:async e=>{c.progresso=Number(e.target.value);await Store.put('cursos',c);render()}});
     const corpo=el('div',{class:'cresce'},
       el('div',{},c.nome,ok?el('span',{class:'tag'},'Concluído'):null),
       sub?el('div',{class:'mini'},sub):null,
-      c.descricao?el('div',{class:'trad'},c.descricao):null,
-      el('div',{class:'barra'},el('div',{style:`width:${ok?100:c.progresso||0}%`})),
-      el('div',{class:'linha-prog'},range,el('span',{class:'mini'},(ok&&c.progresso<100?100:c.progresso||0)+'%'+(c.conclusao?', concluído em '+dataBR(c.conclusao):''))));
+      c.descricao?el('div',{class:'trad'},c.descricao):null);
     const ed=el('button',{class:'link-pq','aria-label':'Editar '+c.nome,onclick:()=>{estado.editCurso=c.id;render()}},'Editar');
     ul.append(el('div',{class:'cartao item-lista'},corpo,ed,lixeira(`Excluir o curso "${c.nome}"?`,'cursos',c.id)));
   });
+  ordenavel(ul,itens,'cursos');
   main.append(ul);
 }
 
@@ -278,7 +314,7 @@ async function viewCursos(){
 async function viewConcursos(){
   titulo('Concursos','Concursos de interesse');
   formAdd([{ph:'Nome do concurso'}],'Adicionar',v=>Store.put('concursos',{nome:v[0],observacao:''}));
-  const itens=await Store.list('concursos');
+  const itens=ordenar(await Store.list('concursos'));
   if(!itens.length)main.append(vazio('Nenhum concurso na lista ainda.'));
   const ul=el('div',{class:'lista'});
   itens.forEach(c=>{
@@ -289,6 +325,7 @@ async function viewConcursos(){
       onchange:async e=>{c.observacao=e.target.value;await Store.put('concursos',c)}},c.observacao||''));
     ul.append(el('div',{class:'cartao item-lista'},corpo,lixeira(`Excluir "${c.nome}"?`,'concursos',c.id)));
   });
+  ordenavel(ul,itens,'concursos');
   main.append(ul);
 }
 
